@@ -31,6 +31,11 @@ enum ActId
 //hks functions return invalid when something is wrong, so we'll do the same with our custom funcs
 constexpr float INVALID = -1;
 
+// Scripts using the previously documented WorldChrMan RVA pass it as the first
+// GAME_BASE pointer-chain offset. ER 2.7.0 moved the singleton slot, so translate
+// that legacy value to the address found by the runtime AOB scan.
+constexpr intptr_t LEGACY_WORLD_CHR_MAN_RVA = 0x3D65F88;
+
 static int SINGLE_BIT_MASKS[] = { 1, 2, 4, 8, 16, 32, 64, 128 };
 
 
@@ -88,6 +93,8 @@ inline intptr_t getBaseFromType(PointerBaseType baseType, void* hksState, void* 
         return getProcessBase();
     if (baseType == CHR_INS)
         return (intptr_t)chrIns;
+    if (baseType == WORLD_CHR_MAN_INSTANCE)
+        return WorldChrMan == nullptr ? 0 : (intptr_t)*WorldChrMan;
     if (baseType == TARGET_CHR_INS)
     {
         if (isPlayerIns(chrIns))
@@ -99,6 +106,42 @@ inline intptr_t getBaseFromType(PointerBaseType baseType, void* hksState, void* 
     }
 
     return 0;
+}
+
+constexpr intptr_t translateLegacyGameOffset(
+    PointerBaseType baseType,
+    intptr_t offset,
+    bool isFirstOffset,
+    intptr_t worldChrManSlot,
+    intptr_t processBase)
+{
+    if (baseType == GAME && isFirstOffset && offset == LEGACY_WORLD_CHR_MAN_RVA && worldChrManSlot != 0)
+        return worldChrManSlot - processBase;
+
+    return offset;
+}
+
+static_assert(translateLegacyGameOffset(
+    GAME,
+    LEGACY_WORLD_CHR_MAN_RVA,
+    true,
+    0x143D69FF8,
+    0x140000000) == 0x3D69FF8);
+static_assert(translateLegacyGameOffset(
+    GAME,
+    LEGACY_WORLD_CHR_MAN_RVA,
+    false,
+    0x143D69FF8,
+    0x140000000) == LEGACY_WORLD_CHR_MAN_RVA);
+
+inline intptr_t getVersionCompatibleOffset(PointerBaseType baseType, intptr_t offset, bool isFirstOffset)
+{
+    return translateLegacyGameOffset(
+        baseType,
+        offset,
+        isFirstOffset,
+        (intptr_t)WorldChrMan,
+        getProcessBase());
 }
 
 void* getParamRowEntry(int paramIndex, int rowId)
@@ -207,7 +250,8 @@ std::pair<const char*, float> newEnvFunc(void** chrInsPtr, int envId, HksState* 
         {
             return std::pair(INCORRECT_ARGS, INVALID);
         }
-        intptr_t address = getBaseFromType((PointerBaseType)hksGetParamInt(hksState, 2), hksState, *chrInsPtr);
+        PointerBaseType baseType = (PointerBaseType)hksGetParamInt(hksState, 2);
+        intptr_t address = getBaseFromType(baseType, hksState, *chrInsPtr);
         if (address == 0)
             return std::pair(NULL_POINTER, INVALID);
 
@@ -226,12 +270,17 @@ std::pair<const char*, float> newEnvFunc(void** chrInsPtr, int envId, HksState* 
         else
             paramIndex = 4;
 
+        const int firstOffsetParamIndex = paramIndex;
+
         while (hksHasParamNumber(hksState, paramIndex + 1))
         {
             if (address == 0)
                 return std::pair(NULL_POINTER, INVALID);
 
-            intptr_t offset = hksGetParamLong(hksState, paramIndex);
+            intptr_t offset = getVersionCompatibleOffset(
+                baseType,
+                hksGetParamLong(hksState, paramIndex),
+                paramIndex == firstOffsetParamIndex);
     
 
             address = *(intptr_t*)(address + offset);
@@ -240,7 +289,10 @@ std::pair<const char*, float> newEnvFunc(void** chrInsPtr, int envId, HksState* 
         if (address == 0)
             return std::pair(NULL_POINTER, INVALID);
 
-        address = address + hksGetParamLong(hksState, paramIndex);
+        address = address + getVersionCompatibleOffset(
+            baseType,
+            hksGetParamLong(hksState, paramIndex),
+            paramIndex == firstOffsetParamIndex);
 
         return std::pair(OK, getValueFromAddress(address, valueType, bitOffset));
     }
@@ -300,7 +352,8 @@ static const char* newActFunc(void** chrInsPtr, int actId, HksState* hksState)
         //base, valueType, value, bitOffset/pointerOffset1, pointerOffsets...
         if (!hksHasParamNumber(hksState, 2) || !hksHasParamNumber(hksState, 3) || !hksHasParamNumber(hksState, 4) || !hksHasParamNumber(hksState, 5))
             return INCORRECT_ARGS;
-        intptr_t address = getBaseFromType((PointerBaseType)hksGetParamInt(hksState, 2), hksState, *chrInsPtr);
+        PointerBaseType baseType = (PointerBaseType)hksGetParamInt(hksState, 2);
+        intptr_t address = getBaseFromType(baseType, hksState, *chrInsPtr);
         int valType = hksGetParamInt(hksState, 3);
         int paramIndex = 4;
         int bitOffset = 0;
@@ -316,18 +369,26 @@ static const char* newActFunc(void** chrInsPtr, int actId, HksState* hksState)
         else
             paramIndex = 5;
 
+        const int firstOffsetParamIndex = paramIndex;
+
         while (hksHasParamNumber(hksState, paramIndex + 1))
         {
             if (address == 0)
                 return NULL_POINTER;
 
-            intptr_t offset = hksGetParamLong(hksState, paramIndex);
+            intptr_t offset = getVersionCompatibleOffset(
+                baseType,
+                hksGetParamLong(hksState, paramIndex),
+                paramIndex == firstOffsetParamIndex);
             address = *(intptr_t*)(address + offset);
             paramIndex++;
         }
         if (address == 0)
             return NULL_POINTER;
-        address = address + hksGetParamLong(hksState, paramIndex);
+        address = address + getVersionCompatibleOffset(
+            baseType,
+            hksGetParamLong(hksState, paramIndex),
+            paramIndex == firstOffsetParamIndex);
 
         setValueInAddress(address, valType, hksGetParamInt(hksState, 4), hks_luaL_checknumber(hksState, 4), bitOffset);
         return OK;
