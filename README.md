@@ -21,6 +21,21 @@ See examples/tutorials in NewHksInfo.lua
 
 Run DLL mods offline with anti-cheat disabled.
 
+## Direct input env
+
+`env(IsInputDown, device, code)` reads input directly without an intermediate
+DLL, Lua bridge, or SpEffect row. It returns `1` while the input is held and `0`
+when it is up, disconnected, or the game is not the foreground process.
+
+- `INPUT_KEYBOARD`: pass a Windows virtual-key code (`0x48` is H).
+- `INPUT_XINPUT_BUTTON`: pass a standard `XINPUT_GAMEPAD_*` button mask. A
+  combined mask is down only when every button in it is held.
+- `INPUT_XINPUT_TRIGGER`: pass `INPUT_XINPUT_TRIGGER_LEFT` or
+  `INPUT_XINPUT_TRIGGER_RIGHT`. The trigger threshold is strictly greater than
+  `30`, matching KeyboardEx.
+
+XInput reads user index `0`. See `NewHksInfo.lua` for constants and examples.
+
 ## Compatibility checks
 
 After building the x64 Release configuration, the current executable signatures
@@ -29,6 +44,8 @@ and DLL initialization can be checked without starting the game's main thread:
 ```powershell
 python tools/check_compatibility.py --exe "C:\path\to\eldenring.exe"
 python tools/probe_dll_load.py --exe "C:\path\to\eldenring.exe" --dll "x64\Release\Scripts-Data-Exposer-FS.dll"
+cl /nologo /std:c++20 /EHsc tools\input_state_harness.cpp /Fo:"$env:TEMP\input_state_harness.obj" /Fe:"$env:TEMP\input_state_harness.exe"
+& "$env:TEMP\input_state_harness.exe"
 ```
 
 The load probe creates the game process suspended, loads the DLL, reports the

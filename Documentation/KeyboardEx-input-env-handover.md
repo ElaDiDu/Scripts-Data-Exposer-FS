@@ -16,3 +16,23 @@
 - Suggested XInput call: `env(IsInputDown, INPUT_XINPUT_BUTTON, 0x1000)` for A button.
 - Validation: add temporary HKS debug prints via `act(ExposeDebugPrint, ...)`, then test keyboard and controller in-game on ER WW `2.7.0.0`.
 - Completion target: remove GoldenAge dependency on `dll/KeyboardEx/KeyboardEx.dll`, `Param_hks/KeyboardEx.lua`, and `Param_hks/SpEffect.csv` once direct env is proven.
+
+## Implementation status — 2026-08-29
+
+- Implemented `IsInputDown = 10005` in `game/HksState.h`.
+- Added `game/InputState.h` with process-focus filtering, `GetAsyncKeyState`,
+  `XInputGetState(0, ...)`, standard button-mask validation, and the original
+  strict `> 30` trigger threshold.
+- `LuaHks_env` now dispatches `IsInputDown` before resolving ChrIns, so this env
+  is global while existing env behavior remains character-bound.
+- Added HKS constants/examples to `NewHksInfo.lua` and API documentation to
+  `README.md`.
+- Added `tools/input_state_harness.cpp` for deterministic code, button-mask, and
+  trigger-threshold boundary tests.
+- Added `Documentation/KeyboardEx-input-env-smoke-test.lua` for transition-only
+  keyboard/controller logging during the human gameplay gate.
+- Automated results: input harness PASS; Release x64 build PASS; ER 2.7.0 AOB
+  compatibility PASS; XInput/User32 imports present; suspended-game DLL load PASS.
+- Human gate still pending: verify keyboard, controller button, both triggers,
+  and focus-loss behavior in live gameplay. Do not remove the three GoldenAge
+  KeyboardEx bridge dependencies until that gate passes.

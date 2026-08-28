@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include "InputState.h"
 #include "ProcessData.h"
 #include "../include/Logger.h"
 #include "../include/PointerChain.h"
@@ -10,6 +11,7 @@ enum EnvId
     EXECUTE_FUNCTION = 10002,
     GET_EVENT_FLAG = 10003,
     GET_PARAM = 10004,
+    IS_INPUT_DOWN = 10005,
 };
 enum ActId
 {
@@ -231,6 +233,7 @@ auto INCORRECT_ARGS = "Not enough arguments.";
 auto NULL_POINTER = "Encountered null pointer.";
 auto PARAM_DOESNT_EXIST = "Param doesn't exist.";
 auto INCORRECT_MODEL = "Incorrect model format.";
+auto INVALID_INPUT = "Invalid input device or code.";
 
 /// <summary>
 /// Function for new envs
@@ -243,6 +246,21 @@ std::pair<const char*, float> newEnvFunc(void** chrInsPtr, int envId, HksState* 
 {
     switch (envId)
     {
+    case IS_INPUT_DOWN:
+    {
+        //device, code
+        if (!hksHasParamNumber(hksState, 2) || !hksHasParamNumber(hksState, 3))
+            return std::pair(INCORRECT_ARGS, INVALID);
+
+        const int device = hksGetParamInt(hksState, 2);
+        const int code = hksGetParamInt(hksState, 3);
+        if (!InputState::isInputCodeValid(device, code))
+            return std::pair(INVALID_INPUT, INVALID);
+
+        return std::pair(
+            OK,
+            InputState::isInputDown(device, code) ? 1.0f : 0.0f);
+    }
     case TRAVERSE_POINTER_CHAIN:
     {
         //pointerBaseType, valueType, bitOffset/pointerOffset1, pointerOffsets...)
@@ -535,10 +553,31 @@ static const char* newActFunc(void** chrInsPtr, int actId, HksState* hksState)
 /// <returns>number of values returned</returns>
 static int LuaHks_env(HksState* hksState)
 {
-    void* chrIns = getHksChrInsOwner(hksState);
-    if (chrIns == NULL || !hksHasParamNumber(hksState, 1))
+    if (!hksHasParamNumber(hksState, 1))
     {
-        //ChrIns should never be null, there should always be envId (1st argument)
+        //There should always be an envId (1st argument).
+        hks_lua_pushnumber(hksState, 0);
+        return 1;
+    }
+
+    const int envId = hks_luaL_checkint(hksState, 1);
+    if (envId == IS_INPUT_DOWN)
+    {
+        const auto result = newEnvFunc(nullptr, envId, hksState);
+        if (result.first == OK)
+        {
+            hks_lua_pushnumber(hksState, result.second);
+            return 1;
+        }
+
+        hksPushNil(hksState);
+        hksPushString(hksState, result.first);
+        return 2;
+    }
+
+    void* chrIns = getHksChrInsOwner(hksState);
+    if (chrIns == NULL)
+    {
         hks_lua_pushnumber(hksState, 0);
         return 1;
     }
@@ -546,10 +585,8 @@ static int LuaHks_env(HksState* hksState)
     //chrIns->chrModules->behaviorScript->chrEnvRunsOn
     //always self?
     void** envTarget = *PointerChain::make<void**>(chrIns, 0x190, 0x10, 0x18);
-    int envId = hks_luaL_checkint(hksState, 1);
 
     //The function acceptable "envId" are mutually exclusive. The one not used must return 0, so their sum would be the result of the used function
-    float numRes = 0;
     auto result = newEnvFunc(envTarget, envId, hksState); 
     if (result.first == OK) 
     {
