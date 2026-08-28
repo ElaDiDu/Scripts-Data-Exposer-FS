@@ -20,6 +20,8 @@
 ## Implementation status — 2026-08-29
 
 - Implemented `IsInputDown = 10005` in `game/HksState.h`.
+- Implemented `InputDuration = 10006`, returning held milliseconds with native
+  `ActionDuration`-style comparisons (`>= 435` means 0.435 seconds).
 - Added `game/InputState.h` with process-focus filtering, `GetAsyncKeyState`,
   `XInputGetState(0, ...)`, standard button-mask validation, and the original
   strict `> 30` trigger threshold.

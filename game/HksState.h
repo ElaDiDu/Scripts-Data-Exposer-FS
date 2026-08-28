@@ -12,6 +12,7 @@ enum EnvId
     GET_EVENT_FLAG = 10003,
     GET_PARAM = 10004,
     IS_INPUT_DOWN = 10005,
+    INPUT_DURATION = 10006,
 };
 enum ActId
 {
@@ -247,6 +248,7 @@ std::pair<const char*, float> newEnvFunc(void** chrInsPtr, int envId, HksState* 
     switch (envId)
     {
     case IS_INPUT_DOWN:
+    case INPUT_DURATION:
     {
         //device, code
         if (!hksHasParamNumber(hksState, 2) || !hksHasParamNumber(hksState, 3))
@@ -257,9 +259,16 @@ std::pair<const char*, float> newEnvFunc(void** chrInsPtr, int envId, HksState* 
         if (!InputState::isInputCodeValid(device, code))
             return std::pair(INVALID_INPUT, INVALID);
 
+        if (envId == IS_INPUT_DOWN)
+        {
+            return std::pair(
+                OK,
+                InputState::isInputDown(device, code) ? 1.0f : 0.0f);
+        }
+
         return std::pair(
             OK,
-            InputState::isInputDown(device, code) ? 1.0f : 0.0f);
+            InputState::inputDurationMilliseconds(device, code));
     }
     case TRAVERSE_POINTER_CHAIN:
     {
@@ -561,7 +570,7 @@ static int LuaHks_env(HksState* hksState)
     }
 
     const int envId = hks_luaL_checkint(hksState, 1);
-    if (envId == IS_INPUT_DOWN)
+    if (envId == IS_INPUT_DOWN || envId == INPUT_DURATION)
     {
         const auto result = newEnvFunc(nullptr, envId, hksState);
         if (result.first == OK)

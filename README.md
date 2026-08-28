@@ -36,6 +36,15 @@ when it is up, disconnected, or the game is not the foreground process.
 
 XInput reads user index `0`. See `NewHksInfo.lua` for constants and examples.
 
+`env(InputDuration, device, code)` mirrors the comparison style of the native
+`ActionDuration` env. It returns held milliseconds, starts at `1` while down,
+and resets to `0` on release, focus loss, or controller disconnect:
+
+```lua
+env(InputDuration, INPUT_KEYBOARD, 0x48) > 0 -- H is held
+env(InputDuration, INPUT_KEYBOARD, 0x48) >= 435 -- held for 0.435 seconds
+```
+
 ## Compatibility checks
 
 After building the x64 Release configuration, the current executable signatures

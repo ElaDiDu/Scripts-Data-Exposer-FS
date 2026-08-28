@@ -3,10 +3,18 @@
 #include <Windows.h>
 #include <Xinput.h>
 
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <mutex>
+#include <unordered_map>
+
 #pragma comment(lib, "Xinput.lib")
 
 namespace InputState
 {
+using Clock = std::chrono::steady_clock;
+
 enum class Device : int
 {
     Keyboard = 0,
@@ -36,6 +44,34 @@ inline constexpr int XINPUT_STANDARD_BUTTON_MASK =
     | XINPUT_GAMEPAD_B
     | XINPUT_GAMEPAD_X
     | XINPUT_GAMEPAD_Y;
+
+class HoldTracker
+{
+public:
+    float update(bool down, Clock::time_point now)
+    {
+        if (!down)
+        {
+            down_ = false;
+            return 0.0f;
+        }
+
+        if (!down_)
+        {
+            down_ = true;
+            startedAt_ = now;
+            return 1.0f;
+        }
+
+        const float elapsedMilliseconds =
+            std::chrono::duration<float, std::milli>(now - startedAt_).count();
+        return (std::max)(1.0f, elapsedMilliseconds);
+    }
+
+private:
+    bool down_ = false;
+    Clock::time_point startedAt_{};
+};
 
 inline bool isInputCodeValid(int device, int code)
 {
@@ -106,5 +142,25 @@ inline bool isInputDown(int device, int code)
     }
 
     return false;
+}
+
+inline std::uint32_t inputTrackerKey(int device, int code)
+{
+    return (static_cast<std::uint32_t>(device) << 16)
+        | static_cast<std::uint16_t>(code);
+}
+
+inline float inputDurationMilliseconds(int device, int code)
+{
+    if (!isInputCodeValid(device, code))
+        return 0.0f;
+
+    const bool down = isInputDown(device, code);
+    const Clock::time_point now = Clock::now();
+
+    static std::mutex trackerMutex;
+    static std::unordered_map<std::uint32_t, HoldTracker> trackers;
+    const std::lock_guard<std::mutex> lock(trackerMutex);
+    return trackers[inputTrackerKey(device, code)].update(down, now);
 }
 }

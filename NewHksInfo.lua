@@ -29,6 +29,9 @@ BIT = 7
 --Returns 1 while an input is held, otherwise 0. Input is ignored while the
 --game is not the foreground process. XInput reads controller user index 0.
 IsInputDown = 10005 --args <device>, <code>
+--Returns held milliseconds, matching ActionDuration-style comparisons. It is
+--0 while up and starts at 1 on the first down observation.
+InputDuration = 10006 --args <device>, <code>
 INPUT_KEYBOARD = 0 --code: Windows virtual-key code, e.g. 0x48 for H
 INPUT_XINPUT_BUTTON = 1 --code: XINPUT_GAMEPAD_* button mask
 INPUT_XINPUT_TRIGGER = 2 --code: INPUT_XINPUT_TRIGGER_LEFT/RIGHT
@@ -52,6 +55,7 @@ XINPUT_GAMEPAD_Y = 0x8000
 
 --Examples:
 --env(IsInputDown, INPUT_KEYBOARD, 0x48) --H
+--env(InputDuration, INPUT_KEYBOARD, 0x48) >= 435 --H held for 0.435 seconds
 --env(IsInputDown, INPUT_XINPUT_BUTTON, XINPUT_GAMEPAD_A)
 --env(IsInputDown, INPUT_XINPUT_TRIGGER, INPUT_XINPUT_TRIGGER_LEFT)
 

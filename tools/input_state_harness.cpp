@@ -1,5 +1,7 @@
 #include "../game/InputState.h"
 
+#include <chrono>
+#include <cmath>
 #include <iostream>
 
 namespace
@@ -60,6 +62,23 @@ int main()
     if (InputState::isXInputTriggerDown(gamepad, 2))
         return fail("invalid trigger code reported as down");
 
-    std::cout << "PASS: input codes, button masks, and trigger threshold\n";
+    InputState::HoldTracker holdTracker;
+    const InputState::Clock::time_point start{};
+    if (holdTracker.update(false, start) != 0.0f)
+        return fail("released duration did not start at zero");
+    if (holdTracker.update(true, start) != 1.0f)
+        return fail("first down observation was not immediately positive");
+
+    const float duration = holdTracker.update(
+        true,
+        start + std::chrono::milliseconds(435));
+    if (std::fabs(duration - 435.0f) > 0.01f)
+        return fail("held duration was not reported in milliseconds");
+    if (holdTracker.update(false, start + std::chrono::milliseconds(436)) != 0.0f)
+        return fail("held duration did not reset on release");
+    if (holdTracker.update(true, start + std::chrono::milliseconds(500)) != 1.0f)
+        return fail("held duration did not restart after release");
+
+    std::cout << "PASS: input codes, masks, trigger threshold, and held milliseconds\n";
     return 0;
 }
